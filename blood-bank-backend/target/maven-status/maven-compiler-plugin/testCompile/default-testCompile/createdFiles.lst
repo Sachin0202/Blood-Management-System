@@ -1,2 +1,2 @@
-com\example\bloodbank\service\BloodRequestServiceTest.class
-com\example\bloodbank\entity\DatabaseValueConverterTest.class
+com\blood\service\BloodServiceTest.class
+com\blood\service\DonorServiceTest.class

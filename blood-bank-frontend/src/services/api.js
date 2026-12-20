@@ -1,40 +1,31 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
-const TOKEN_KEY = 'bloodcare.accessToken'
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')
 
-export function getToken() {
-  return localStorage.getItem(TOKEN_KEY)
-}
-
-export function saveToken(token) {
-  localStorage.setItem(TOKEN_KEY, token)
-}
-
-export function clearToken() {
-  localStorage.removeItem(TOKEN_KEY)
-}
-
-export async function apiRequest(path, options = {}) {
-  const { auth = true, body, headers: requestHeaders, ...fetchOptions } = options
-  const headers = new Headers(requestHeaders)
+async function request(path, options = {}) {
+  const { body, ...fetchOptions } = options
+  const headers = new Headers(fetchOptions.headers)
+  headers.set('Accept', 'application/json')
 
   if (body !== undefined) {
     headers.set('Content-Type', 'application/json')
   }
-  headers.set('Accept', 'application/json')
 
-  const token = auth ? getToken() : null
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`)
+  let response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...fetchOptions,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new Error('Cannot reach the backend. Check that it is running on port 8080.')
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...fetchOptions,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+  if (response.status === 204) {
+    return null
+  }
 
   const responseText = await response.text()
-  let data
+  let data = null
   if (responseText) {
     try {
       data = JSON.parse(responseText)
@@ -55,4 +46,46 @@ export async function apiRequest(path, options = {}) {
   }
 
   return data
+}
+
+export const donorApi = {
+  getAll(bloodGroup) {
+    const query = bloodGroup ? `?bloodGroup=${encodeURIComponent(bloodGroup)}` : ''
+    return request(`/donors${query}`)
+  },
+
+  create(donor) {
+    return request('/donors', { method: 'POST', body: donor })
+  },
+
+  update(id, donor) {
+    return request(`/donors/${encodeURIComponent(id)}`, { method: 'PUT', body: donor })
+  },
+
+  remove(id) {
+    return request(`/donors/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  },
+}
+
+export const bloodStockApi = {
+  getAll() {
+    return request('/blood-stock')
+  },
+
+  create(stock) {
+    return request('/blood-stock', { method: 'POST', body: stock })
+  },
+
+  update(bloodGroup, unitsAvailable) {
+    return request(`/blood-stock/${encodeURIComponent(bloodGroup)}`, {
+      method: 'PUT',
+      body: { unitsAvailable },
+    })
+  },
+
+  remove(bloodGroup) {
+    return request(`/blood-stock/${encodeURIComponent(bloodGroup)}`, {
+      method: 'DELETE',
+    })
+  },
 }

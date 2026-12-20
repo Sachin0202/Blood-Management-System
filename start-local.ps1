@@ -72,9 +72,19 @@ if (-not $maven) {
 }
 $mavenPath = if ($maven) { $maven.Source } else { $null }
 if (-not $mavenPath) {
-    $localMaven = 'C:\Tools\apache-maven-3.9.11\bin\mvn.cmd'
-    if (Test-Path $localMaven) {
-        $mavenPath = $localMaven
+    $localMavenRoot = Join-Path $env:LOCALAPPDATA 'Programs\Apache\Maven'
+    $localMavenCandidates = @()
+    if (Test-Path $localMavenRoot) {
+        $localMavenCandidates += @(Get-ChildItem -Path $localMavenRoot -Directory -ErrorAction SilentlyContinue |
+            Sort-Object Name -Descending |
+            ForEach-Object { Join-Path $_.FullName 'bin\mvn.cmd' })
+    }
+    $localMavenCandidates += 'C:\Tools\apache-maven-3.9.11\bin\mvn.cmd'
+    foreach ($candidate in $localMavenCandidates) {
+        if (Test-Path $candidate) {
+            $mavenPath = $candidate
+            break
+        }
     }
 }
 if (-not $mavenPath -or -not (Test-Path $mavenPath)) {
@@ -104,42 +114,18 @@ if ($backendPortInUse) {
     throw 'Port 8080 is already in use. Stop the existing backend before running this script.'
 }
 
-$databaseUser = Read-Host 'MySQL username [root]'
+$databaseUser = Read-Host 'PostgreSQL username [postgres]'
 if ([string]::IsNullOrWhiteSpace($databaseUser)) {
-    $databaseUser = 'root'
+    $databaseUser = 'postgres'
 }
-$databasePassword = Get-RequiredSecret 'MySQL password'
-
-$adminUsername = Read-Host 'Admin username [admin]'
-if ([string]::IsNullOrWhiteSpace($adminUsername)) {
-    $adminUsername = 'admin'
-}
-$adminEmail = Read-Host 'Admin email [admin@example.com]'
-if ([string]::IsNullOrWhiteSpace($adminEmail)) {
-    $adminEmail = 'admin@example.com'
-}
-$adminPassword = Get-RequiredSecret 'Admin password'
-
-$randomBytes = New-Object byte[] 32
-$randomGenerator = [Security.Cryptography.RandomNumberGenerator]::Create()
-try {
-    $randomGenerator.GetBytes($randomBytes)
-}
-finally {
-    $randomGenerator.Dispose()
-}
-$jwtSecret = [Convert]::ToBase64String($randomBytes)
+$databasePassword = Get-RequiredSecret 'PostgreSQL password'
 
 $env:JAVA_HOME = $javaHome
 $env:Path = "$javaHome\bin;$env:Path"
 $env:PORT = '8080'
-$env:DATABASE_URL = 'jdbc:mysql://localhost:3306/blood_bank?serverTimezone=UTC'
+$env:DATABASE_URL = 'jdbc:postgresql://localhost:5432/blood_bank'
 $env:DATABASE_USERNAME = $databaseUser
 $env:DATABASE_PASSWORD = $databasePassword
-$env:ADMIN_USERNAME = $adminUsername
-$env:ADMIN_EMAIL = $adminEmail
-$env:ADMIN_PASSWORD = $adminPassword
-$env:JWT_SECRET = $jwtSecret
 
 $powershellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 if (-not (Test-Path $powershellExe)) {
@@ -149,7 +135,8 @@ $backendCommand = "Set-Location -LiteralPath '$backendRoot'; & '$mavenPath' spri
 $backendArgs = @('-NoExit', '-EncodedCommand', (ConvertTo-EncodedCommand $backendCommand))
 Start-Process -FilePath $powershellExe -WorkingDirectory $backendRoot -ArgumentList $backendArgs
 
-Remove-Item Env:\DATABASE_PASSWORD, Env:\ADMIN_PASSWORD, Env:\JWT_SECRET
+Remove-Item Env:\DATABASE_PASSWORD
+$databasePassword = $null
 
 $frontendCommand = "Set-Location -LiteralPath '$frontendRoot'; & '$($npm.Source)' run dev -- --host 127.0.0.1"
 $frontendArgs = @('-NoExit', '-EncodedCommand', (ConvertTo-EncodedCommand $frontendCommand))
@@ -158,5 +145,4 @@ Start-Process -FilePath $powershellExe -WorkingDirectory $frontendRoot -Argument
 Write-Host ''
 Write-Host 'Backend and frontend terminals are opening.'
 Write-Host 'Frontend: http://localhost:5173'
-Write-Host "Sign in with the admin username '$adminUsername' and the password you entered."
 Write-Host 'Keep both terminal windows open. Close them to stop the applications.'

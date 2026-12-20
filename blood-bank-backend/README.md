@@ -1,164 +1,133 @@
 # Blood Bank Backend
 
-Spring Boot REST API for managing donors, donation records, blood inventory, and patient requests.
+A beginner-friendly Spring Boot REST API with two modules:
 
-## Requirements
+1. Donor management
+2. Blood stock management
 
-- Java 25 or later
-- Maven 3.6.3+
-- MySQL 8.0 or later
+The backend uses Java, Spring Web, Spring Data JPA, Hibernate, and PostgreSQL. Donor and stock endpoints accept and return JSON. Blood groups use values such as `A_POSITIVE` in the API and are stored as `A+` in PostgreSQL.
 
-## MySQL setup
+## Project structure
 
-Run this in MySQL Workbench or a MySQL client. These tables match the backend entities and the schema shown in the setup screenshots. `donation_batches` is an additional table used to preserve the app's donation-history feature.
-
-```sql
-CREATE DATABASE blood_bank CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE blood_bank;
-
-CREATE TABLE admin (
-    admin_id INT PRIMARY KEY AUTO_INCREMENT,
-    username VARCHAR(50) NOT NULL UNIQUE,
-    email VARCHAR(100) NOT NULL UNIQUE,
-    password VARCHAR(255) NOT NULL
-);
-
-CREATE TABLE donor (
-    donor_id INT PRIMARY KEY AUTO_INCREMENT,
-    name VARCHAR(100) NOT NULL,
-    age INT NOT NULL,
-    gender VARCHAR(20) NOT NULL,
-    blood_group VARCHAR(5) NOT NULL,
-    phone VARCHAR(15) NOT NULL,
-    address VARCHAR(255),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    last_donation_date DATE
-);
-
-CREATE TABLE blood_stock (
-    stock_id INT PRIMARY KEY AUTO_INCREMENT,
-    blood_group VARCHAR(5) NOT NULL UNIQUE,
-    units_available INT NOT NULL DEFAULT 0,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        ON UPDATE CURRENT_TIMESTAMP
-);
-
-CREATE TABLE blood_request (
-    request_id INT PRIMARY KEY AUTO_INCREMENT,
-    patient_name VARCHAR(100) NOT NULL,
-    hospital_name VARCHAR(150) NOT NULL,
-    blood_group VARCHAR(5) NOT NULL,
-    units_required INT NOT NULL,
-    request_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    request_status ENUM('Pending', 'Approved', 'Rejected', 'Fulfilled')
-        NOT NULL DEFAULT 'Pending',
-    rejection_reason VARCHAR(255)
-);
-
-CREATE TABLE donation_batches (
-    donation_id INT PRIMARY KEY AUTO_INCREMENT,
-    donor_id INT NOT NULL,
-    units INT NOT NULL,
-    donated_at DATE NOT NULL,
-    CONSTRAINT fk_donation_batch_donor
-        FOREIGN KEY (donor_id) REFERENCES donor(donor_id)
-);
-
-CREATE USER 'bloodbank_app'@'localhost' IDENTIFIED BY 'choose-a-strong-password';
-GRANT ALL PRIVILEGES ON blood_bank.* TO 'bloodbank_app'@'localhost';
+```text
+src/main/java/com/blood/
+├── BloodApplication.java
+├── controller/
+│   ├── BloodController.java
+│   └── DonorController.java
+├── dto/
+│   └── StockUpdateRequest.java
+├── entity/
+│   ├── BloodGroup.java
+│   ├── BloodGroupConverter.java
+│   ├── BloodStock.java
+│   └── Donor.java
+├── exception/
+│   └── ResourceNotFoundException.java
+├── repository/
+│   ├── BloodRepository.java
+│   └── DonorRepository.java
+└── service/
+    ├── BloodService.java
+    └── DonorService.java
 ```
 
-Optional sample donor and stock data:
+An entity describes a database table. A repository provides database operations. A service contains application logic, and a controller exposes that logic through HTTP endpoints. Spring Boot connects these layers using dependency injection.
+
+`StockUpdateRequest` represents the JSON body used to update stock. `BloodGroup` and its converter preserve the database representation (`A+`, `O-`, etc.) while the API uses clear names (`A_POSITIVE`, `O_NEGATIVE`).
+
+## PostgreSQL setup
+
+Install **PostgreSQL Server**. pgAdmin is a tool for managing the server; installing pgAdmin alone does not install PostgreSQL Server.
+
+In pgAdmin, connect to your local PostgreSQL server. Open the Query Tool while connected to the default `postgres` database, then create the application database if it does not already exist:
 
 ```sql
-INSERT INTO donor (name, age, gender, blood_group, phone, address)
-VALUES
-('Rahul Sharma', 25, 'Male', 'A+', '9876543210', 'Mumbai'),
-('Priya Patil', 22, 'Female', 'B+', '9876543211', 'Pune'),
-('Amit Kumar', 30, 'Male', 'O+', '9876543212', 'Thane'),
-('Sneha Gupta', 28, 'Female', 'AB+', '9876543213', 'Navi Mumbai');
-
-INSERT INTO blood_stock (blood_group, units_available)
-VALUES
-('A+', 10), ('A-', 5), ('B+', 8), ('B-', 4),
-('AB+', 6), ('AB-', 3), ('O+', 12), ('O-', 5);
-
-INSERT INTO blood_request
-    (patient_name, hospital_name, blood_group, units_required, request_status)
-VALUES
-('Rohit Verma', 'City Hospital', 'A+', 2, 'Pending'),
-('Neha Singh', 'Life Care Hospital', 'O+', 1, 'Approved'),
-('Karan Shah', 'General Hospital', 'B+', 3, 'Pending');
+CREATE DATABASE blood_bank;
 ```
 
-Blood groups are stored in MySQL as `A+`, `A-`, etc.; the API uses names such as `A_POSITIVE`. The application creates any missing blood-stock rows with zero units on startup.
+The default connection is `localhost:5432/blood_bank`. Hibernate creates or updates the entity tables when the application starts; it does not create the database itself.
 
-Do not insert an admin password directly as plain text. The application creates the admin account from environment variables and stores a BCrypt hash in the `password` column.
+The application defaults to the local `postgres` account for beginner setup. Configure its password through an environment variable rather than saving it in source files. For a shared or deployed environment, use a dedicated PostgreSQL role with access to `blood_bank`.
 
-## Run
+The previous MySQL database is not changed or copied. Hibernate does not migrate data from MySQL to PostgreSQL, and it does not drop old tables.
 
-For the easiest local setup, first create the `blood_bank` database. From the project root, run `Set-ExecutionPolicy -Scope Process Bypass` and then `.\start-local.ps1`. It prompts for a MySQL account with access to the database (default `root`) and administrator credentials, then opens backend and frontend terminals. Passwords are not saved in the project. On the first run, the configured administrator is created; if that username already exists, use its existing password.
+### Run from PowerShell
 
-### Run from IntelliJ IDEA
-
-1. Open the `blood-bank-backend` folder (the folder containing `pom.xml`) as a project and reload the Maven project.
-2. Set the project SDK and the run configuration JRE to Java 25 or later.
-3. Create an **Application** run configuration with main class `com.example.bloodbank.BloodBankApplication`.
-4. Add these environment variables to that run configuration. IntelliJ does not inherit variables you set in a separate PowerShell window.
-
-   | Name | Value |
-   |---|---|
-   | `DATABASE_URL` | `jdbc:mysql://localhost:3306/blood_bank?serverTimezone=UTC` |
-   | `DATABASE_USERNAME` | `root` (or your MySQL app account) |
-   | `DATABASE_PASSWORD` | Your MySQL password |
-   | `ADMIN_USERNAME` | Administrator username to create |
-   | `ADMIN_EMAIL` | Administrator email |
-   | `ADMIN_PASSWORD` | Administrator password |
-   | `JWT_SECRET` | A random secret of at least 32 characters |
-
-5. Confirm MySQL is running and the `blood_bank` database exists, then run the configuration. Look for `Started BloodBankApplication` in the Run output.
-
-Do not commit passwords in a shared IntelliJ run configuration. The datasource URL and fallback username are defined in `src/main/resources/application.properties`; a Hibernate dialect setting cannot fix rejected credentials or an unreachable database.
-
-To run only the backend from this directory, set the database username, password, and administrator credentials, then start the application:
+Open PowerShell in the `blood-bank-backend` directory. Set the PostgreSQL account credentials, then start the backend:
 
 ```powershell
-$env:DATABASE_USERNAME = "bloodbank_app"
-$env:DATABASE_PASSWORD = "your-mysql-password"
-$env:ADMIN_USERNAME = "admin"
-$env:ADMIN_EMAIL = "admin@example.com"
-$env:ADMIN_PASSWORD = "use-a-strong-password"
-$env:JWT_SECRET = "replace-this-with-a-random-secret-at-least-32-characters"
+$env:DATABASE_URL = "jdbc:postgresql://localhost:5432/blood_bank"
+$env:DATABASE_USERNAME = "postgres"
+$env:DATABASE_PASSWORD = "your-postgres-password"
 mvn spring-boot:run
 ```
 
-The default connection is `jdbc:mysql://localhost:3306/blood_bank`. Override it with `DATABASE_URL` if needed. Hibernate uses `ddl-auto=update` to create or update tables on startup. It does not create the database itself, migrate existing H2 data, or rename tables from a previous schema.
+If the PostgreSQL account has no password, leave `DATABASE_PASSWORD` unset. The application starts on `http://localhost:8080`.
 
-## Authentication
+## CRUD API
 
-`POST /api/auth/login` accepts `{"username":"admin","password":"..."}` and returns a bearer token. Include it as `Authorization: Bearer <accessToken>` on protected endpoints. Donor registration and blood-request submission are public; all other operations require an admin token.
+Blood groups accepted by the API are `A_POSITIVE`, `A_NEGATIVE`, `B_POSITIVE`, `B_NEGATIVE`, `AB_POSITIVE`, `AB_NEGATIVE`, `O_POSITIVE`, and `O_NEGATIVE`.
 
-## API
+| Method | URL | Purpose |
+|---|---|---|
+| GET | `/api/donors` | List donors |
+| GET | `/api/donors?bloodGroup=O_POSITIVE` | Filter donors by blood group |
+| GET | `/api/donors/{id}` | Find one donor |
+| POST | `/api/donors` | Create a donor |
+| PUT | `/api/donors/{id}` | Update a donor |
+| DELETE | `/api/donors/{id}` | Delete a donor |
+| GET | `/api/blood-stock` | List stock entries |
+| GET | `/api/blood-stock/{bloodGroup}` | Find stock for a blood group |
+| POST | `/api/blood-stock` | Create a stock entry |
+| PUT | `/api/blood-stock/{bloodGroup}` | Set available units |
+| DELETE | `/api/blood-stock/{bloodGroup}` | Delete a stock entry |
 
-Blood groups are `A_POSITIVE`, `A_NEGATIVE`, `B_POSITIVE`, `B_NEGATIVE`, `AB_POSITIVE`, `AB_NEGATIVE`, `O_POSITIVE`, and `O_NEGATIVE`.
+### Postman examples
 
-| Method | Endpoint | Access | Purpose |
-|---|---|---|---|
-| POST | `/api/auth/login` | Public | Sign in as administrator |
-| POST | `/api/donors` | Public | Register donor |
-| GET | `/api/donors?bloodGroup=O_POSITIVE` | Admin | List or filter donors |
-| GET, PUT, DELETE | `/api/donors/{id}` | Admin | Read, update, or remove donor |
-| GET | `/api/blood-stock` | Admin | View inventory |
-| PUT | `/api/blood-stock/{bloodGroup}` | Admin | Set `{"unitsAvailable":10}` |
-| GET, POST | `/api/donations` | Admin | List or record donation batch |
-| POST | `/api/blood-requests` | Public | Submit a blood request |
-| GET | `/api/blood-requests` | Admin | List requests |
-| PATCH | `/api/blood-requests/{id}/status?status=APPROVED` | Admin | Approve, fulfill, or reject a request |
+Create a donor with `POST http://localhost:8080/api/donors`:
 
-Recording a donation adds its units to the donor's blood group inventory. Fulfilling a request checks and deducts inventory within a transaction; requests without sufficient stock remain open.
+```json
+{
+  "name": "Asha Patil",
+  "age": 28,
+  "gender": "Female",
+  "bloodGroup": "A_POSITIVE",
+  "phone": "9876543210",
+  "address": "Pune"
+}
+```
 
-## Tests
+Create a stock entry with `POST http://localhost:8080/api/blood-stock`:
+
+```json
+{
+  "bloodGroup": "A_POSITIVE",
+  "unitsAvailable": 10
+}
+```
+
+Update the stock count with `PUT http://localhost:8080/api/blood-stock/A_POSITIVE`:
+
+```json
+{
+  "unitsAvailable": 12
+}
+```
+
+For donor updates, use the same donor JSON with `PUT /api/donors/{id}`. Delete endpoints return `204 No Content`. Requests for missing donors or stock return `404 Not Found`; invalid request fields return `400 Bad Request`.
+
+## Common connection errors
+
+- **Unknown database `blood_bank`:** create the database in PostgreSQL using the SQL above.
+- **Password authentication failed:** check the PostgreSQL username and password in the environment variables.
+- **Connection refused:** start the PostgreSQL Server service and confirm it is listening on port `5432`.
+- **Port 8080 already in use:** set `PORT` to another available port before starting.
+
+Run the backend tests with:
 
 ```powershell
 mvn test
 ```
+
+This backend no longer provides login, blood-request, or donation endpoints. The existing React app still contains screens that depend on some of those endpoints; it was not changed as part of this backend-only update.

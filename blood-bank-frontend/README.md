@@ -1,31 +1,30 @@
-# BloodCare Frontend
+# Blood Bank Frontend
 
-React and Vite frontend for the Blood Bank Backend.
+React and Vite frontend for the Spring Boot donor and blood stock API.
 
 ## Requirements
 
-- Node.js 20.19+ or 22.12+
-- The backend running at `http://localhost:8080`
+- Node.js and npm
+- The PostgreSQL-backed backend running at `http://localhost:8080`
 
 ## Run locally
 
-From the project root, run `Set-ExecutionPolicy -Scope Process Bypass`, then `.\start-local.ps1` to start both the backend and frontend. It prompts for local database and administrator credentials without saving them to source files.
-
-To run only the frontend, first start the backend, then use:
+Start the backend first. From this frontend directory, run:
 
 ```powershell
 npm install
 npm run dev
 ```
 
-In development, Vite proxies `/api` requests to the backend at
-`http://localhost:8080`. For deployment, serve the frontend and API on the same
-origin or configure the backend/reverse proxy for cross-origin requests, then set
-`VITE_API_BASE_URL` if the API base path differs.
+Open the local URL printed by Vite, usually `http://localhost:5173`. Vite proxies `/api` requests to `http://localhost:8080`; this proxy is configured in `vite.config.js`.
 
-## Features
+To use a different backend base URL, define `VITE_API_BASE_URL` before starting Vite. The default is `/api`.
 
-- Administrator sign-in and protected management routes
-- Donor search, blood-group filtering, create, update, and delete
-- Blood stock overview and unit updates
-- Public blood-request submission and administrator request review
+To start both applications from the repository root, run `Set-ExecutionPolicy -Scope Process Bypass` and then `.\start-local.ps1`. The script opens separate backend and frontend terminals and prompts for your local PostgreSQL username and password.
+
+## Pages
+
+- **Donor Management**: create, list, filter, update, and delete donors.
+- **Blood Management**: create stock entries, list groups, update available units, and delete entries.
+
+API requests are centralized in `src/services/api.js`. Donor requests use `/api/donors`; stock requests use `/api/blood-stock`.
